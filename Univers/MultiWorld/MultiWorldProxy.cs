@@ -714,6 +714,23 @@ namespace Univers.MultiWorld
             return MapSlot(backendSlot, observerSession.BackendSlot, observerSession.ClientSlot);
         }
 
+        private static int GetSyncProjectileOwnerOffset(byte[] packet)
+        {
+            if (packet == null || packet.Length < 24) return -1;
+            int idx = 21;
+            if (idx >= packet.Length) return -1;
+            byte flags = packet[idx];
+            idx++;
+            if ((flags & 1) != 0) idx += 4; // ai[0]
+            if ((flags & 2) != 0) idx += 4; // ai[1]
+            idx += 2; // type (short)
+            if (idx < packet.Length)
+            {
+                return idx;
+            }
+            return -1;
+        }
+
         private void TrackBackendEntityPacket(ProxySession session, byte[] packet)
         {
             if (packet.Length < 4) return;
@@ -732,13 +749,16 @@ namespace Univers.MultiWorld
                         else session.ActiveOtherPlayers.Remove(mappedPid);
                     }
                 }
-                // SyncProjectile layout Terraria 1.4.5: [3..4]=id, [5..12]=pos, [13..20]=vel, [21..22]=type, [23]=owner
-                // Owner HARUS di offset 23 (21..22 short type), atau projectile weapon player lain tak ter-remap & invisible.
+                // SyncProjectile layout Terraria 1.4.5 dengan parse offset dinamis flags/ai
                 else if (msgId == 27 && packet.Length >= 24)
                 {
                     short projId = BinaryPrimitives.ReadInt16LittleEndian(packet.AsSpan(3, 2));
-                    byte owner = MapBackendSlotToClient(session, packet[23]);
-                    session.ActiveProjectiles.Add((projId, owner));
+                    int ownerOffset = GetSyncProjectileOwnerOffset(packet);
+                    byte owner = ownerOffset >= 0 ? MapBackendSlotToClient(session, packet[ownerOffset]) : (byte)255;
+                    if (owner != 255)
+                    {
+                        session.ActiveProjectiles.Add((projId, owner));
+                    }
                 }
                 else if (msgId == 29 && packet.Length >= 6) // KillProjectile
                 {
@@ -765,7 +785,7 @@ namespace Univers.MultiWorld
                 65 => (packet[3] & 3) != 1 ? 4 : -1, // Teleport: flag bits 0..1 == 1 adalah NPC teleport, bukan player
                 22 or 24 or 29 => 5,
                 91 => (packet.Length >= 10 && packet[7] == 2) ? 8 : -1, // SyncEmoteBubble anchor player
-                27 => 23, // SyncProjectile: owner byte ada di offset 23 (samakan dengan TrackBackendEntityPacket)
+                27 => GetSyncProjectileOwnerOffset(packet),
                 _ => -1
             };
 
