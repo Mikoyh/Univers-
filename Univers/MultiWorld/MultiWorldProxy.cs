@@ -716,19 +716,8 @@ namespace Univers.MultiWorld
 
         private static int GetSyncProjectileOwnerOffset(byte[] packet)
         {
-            if (packet == null || packet.Length < 24) return -1;
-            int idx = 21;
-            if (idx >= packet.Length) return -1;
-            byte flags = packet[idx];
-            idx++;
-            if ((flags & 1) != 0) idx += 4; // ai[0]
-            if ((flags & 2) != 0) idx += 4; // ai[1]
-            idx += 2; // type (short)
-            if (idx < packet.Length)
-            {
-                return idx;
-            }
-            return -1;
+            if (packet == null || packet.Length <= 28) return -1;
+            return 28;
         }
 
         private void TrackBackendEntityPacket(ProxySession session, byte[] packet)
